@@ -1,0 +1,44 @@
+{
+  "name": "central-aw",
+  "productName": "Central AW",
+  "version": "1.0.0",
+  "description": "Central AW — notas fiscais e automações",
+  "author": "Central AW",
+  "main": "main.js",
+  "scripts": {
+    "preparar": "node preparar.js",
+    "icone": "electron gerar-icone.js",
+    "iniciar": "npm run preparar && electron .",
+    "instalador": "npm run preparar && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "br.com.centralaw.app",
+    "productName": "Central AW",
+    "files": [
+      "main.js",
+      "preload.js",
+      "atualizacao.js",
+      "central-aw.html",
+      "icone.ico"
+    ],
+    "directories": {
+      "output": "instalador"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "icone.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Central AW",
+      "runAfterFinish": false
+    }
+  }
+}
