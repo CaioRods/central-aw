@@ -969,6 +969,7 @@ function carregar(){
   return vazio;
 }
 function salvar(){
+  if(typeof publicarParaExtensao==='function') publicarParaExtensao();
   try{localStorage.setItem(CHAVE_DADOS,JSON.stringify(dados))}
   catch(e){if(!salvar.avisou){salvar.avisou=true;alert('Este navegador não está deixando salvar os dados. Abra o arquivo direto no Chrome ou no Edge.')}}
 }
@@ -1280,6 +1281,7 @@ function botaoMenu(){
 function renderizar(){
   const rotaChamada=rota; rota=rotaPrincipal;
   try{renderizarTudo()}finally{rota=rotaChamada}
+  if(typeof publicarParaExtensao==='function') publicarParaExtensao();
 }
 function renderizarTudo(){
   document.documentElement.setAttribute('data-tema',dados.config.tema);
@@ -3098,6 +3100,35 @@ if(window.centralDesktop){
   // ao abrir os Ajustes, mostra o estado da atualização
   new MutationObserver(()=>{if($('#estado-atualizacao')&&!$('#estado-atualizacao').dataset.lido){$('#estado-atualizacao').dataset.lido=1;preencherAtualizacao()}}).observe(document.body,{childList:true,subtree:true});
   if(sessionStorage.getItem('centralAW.atualizou')){sessionStorage.removeItem('centralAW.atualizou');setTimeout(()=>mostrarAviso('Central AW atualizada',true),2600)}
+}
+
+/* ================= PONTE COM A EXTENSÃO DO SANKHYA
+   O programa de desktop serve este pacote só no próprio computador (127.0.0.1);
+   a extensão do Chrome/Edge lê e mostra os valores dentro das telas do Sankhya. */
+// nota que o usuário está vendo: a da janela em foco, senão a da tela principal
+function notaEmFoco(){
+  const j=janelaEmFoco&&dados.janelas.find(k=>k.id===janelaEmFoco&&!k.minimizada);
+  const r=j?j.rota:rotaPrincipal;
+  const id=(r&&(r.ficha||r.nota))||rotaPrincipal.ficha||rotaPrincipal.nota;
+  return id&&dados.notas[id]?id:null;
+}
+function notaParaExtensao(n){
+  const parceiro=dados.parceiros[n.fornecedor.cnpj]||'';
+  return {
+    id:n.id, status:n.status, nNF:String(n.nNF||''), serie:String(n.serie||''), chave:n.chave||'',
+    fornecedor:n.fornecedor.nome, cnpj:n.fornecedor.cnpj, parceiro:String(parceiro), top:String(n.top||''),
+    nuPedido:String(n.nuPedido||''), totalNota:copiaDinheiro(n.total.vNF), totalProdutos:copiaDinheiro(n.total.vProd),
+    itens:n.itens.map((i,k)=>({n:k+1, codigo:String(i.codigo||''), descricao:i.pedido?i.pedido.descricao:i.xProd,
+      qtd:copiaNumero(i.q), valor:copiaDinheiro(i.vProd), cfop:cfopEntrada(i.cfop).cfop||''}))
+  };
+}
+function publicarParaExtensao(){
+  if(!window.centralDesktop||!window.centralDesktop.publicar) return;
+  clearTimeout(publicarParaExtensao.t);
+  publicarParaExtensao.t=setTimeout(()=>{
+    const notas=Object.values(dados.notas).filter(n=>n.status!=='lancada').sort((a,b)=>(b.criadaEm||0)-(a.criadaEm||0));
+    window.centralDesktop.publicar({versao:1, atualizadoEm:Date.now(), emFoco:notaEmFoco(), notas:notas.map(notaParaExtensao)});
+  },150);
 }
 
 renderizar();

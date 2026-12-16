@@ -12,6 +12,7 @@
 - Várias janelas ao mesmo tempo, com encaixe nas bordas, divisórias e organizador
 - 6 temas, menu normal, flutuante, minimalista ou retrátil
 - Programa de desktop que se atualiza sozinho, sem reinstalar
+- Extensão para Chrome/Edge que mostra a nota dentro do Sankhya e preenche os campos com um clique
 
 ## Como usar
 
@@ -27,8 +28,19 @@ npm run instalador
 
 O instalador fica em `app-desktop/instalador`. O programa procura versão nova ao abrir e a cada 5 minutos (Ajustes → Atualização).
 
+## Extensão do Sankhya
+
+A extensão mostra um painel dentro das telas do Sankhya com a nota aberta na Central AW. Clique num campo do Sankhya e depois no valor do painel: o campo é preenchido. Sem campo selecionado, o valor é copiado.
+
+1. Abra `chrome://extensions` (ou `edge://extensions`) e ligue o **Modo do desenvolvedor**
+2. Clique em **Carregar sem compactação** e escolha a pasta `extensao-sankhya`
+3. Abra o Sankhya, clique no ícone da Central AW e em **Ligar neste site**
+
+O programa da Central AW precisa estar aberto: ele passa as notas para a extensão só dentro do próprio computador (`127.0.0.1`), nada sai para a rede.
+
 ## Estrutura
 
 - `central-aw.html`: o sistema inteiro, em um arquivo
 - `app-desktop/`: programa Electron e atualização automática
+- `extensao-sankhya/`: extensão do Chrome/Edge para usar dentro do Sankhya
 - `exemplo/`: XML de exemplo para testes

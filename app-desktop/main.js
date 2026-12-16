@@ -3,6 +3,7 @@
 const {app,BrowserWindow,Menu,shell,screen,ipcMain}=require('electron');
 const path=require('path'), fs=require('fs');
 const atualizacao=require('./atualizacao');
+const ponte=require('./ponte');
 const MINUTOS_ENTRE_VERIFICACOES=5;
 
 // só uma Central AW aberta: abrir de novo traz a janela existente para a frente
@@ -54,6 +55,7 @@ async function procurarVersaoNova(){
   if(r.nova&&janela&&!janela.isDestroyed()){avisada=true;janela.webContents.send('atualizacao:nova')}
   return r;
 }
+ipcMain.on('ponte:publicar',(e,pacote)=>ponte.atualizar(pacote));
 ipcMain.handle('atualizacao:info',()=>Object.assign(atualizacao.info(),{avisada}));
 ipcMain.handle('atualizacao:procurar',()=>procurarVersaoNova());
 ipcMain.handle('atualizacao:fonte',(e,fonte)=>atualizacao.definirFonte(fonte));
@@ -64,6 +66,7 @@ app.whenReady().then(async()=>{
   Menu.setApplicationMenu(null);
   // ao abrir: se a versão nova já estiver disponível (até 2 s), abre direto nela
   await Promise.race([atualizacao.verificar(),new Promise(r=>setTimeout(r,2000))]);
+  ponte.iniciar();
   criarJanela();
   setInterval(procurarVersaoNova,MINUTOS_ENTRE_VERIFICACOES*60*1000);
 });

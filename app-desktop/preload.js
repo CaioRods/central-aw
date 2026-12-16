@@ -5,5 +5,6 @@ contextBridge.exposeInMainWorld('centralDesktop',{
   procurar:()=>ipcRenderer.invoke('atualizacao:procurar'),
   definirFonte:fonte=>ipcRenderer.invoke('atualizacao:fonte',String(fonte||'')),
   recarregar:()=>ipcRenderer.invoke('atualizacao:recarregar'),
+  publicar:pacote=>ipcRenderer.send('ponte:publicar',pacote),
   aoTerVersaoNova:funcao=>ipcRenderer.on('atualizacao:nova',()=>funcao())
 });

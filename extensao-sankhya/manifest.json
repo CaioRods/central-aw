@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Central AW no Sankhya",
+  "version": "1.0.0",
+  "description": "Mostra a nota da Central AW dentro do Sankhya e preenche os campos com um clique.",
+  "minimum_chrome_version": "102",
+  "permissions": ["storage", "scripting", "activeTab"],
+  "host_permissions": ["http://127.0.0.1:47821/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "fundo.js" },
+  "action": {
+    "default_title": "Central AW no Sankhya",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icones/icone.png", "32": "icones/icone.png", "48": "icones/icone.png" }
+  },
+  "icons": { "16": "icones/icone.png", "48": "icones/icone.png", "128": "icones/icone.png" }
+}
