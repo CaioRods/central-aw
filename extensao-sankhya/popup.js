@@ -19,6 +19,10 @@ async function iniciar(){
     ?'<button class="principal" id="painel">Mostrar ou recolher o painel</button><button id="desligar">Desligar neste site</button>'
     :'<button class="principal" id="ligar">Ligar neste site</button>';
   if(ligado){
+    // garante o painel nesta aba (por exemplo, depois de a extensão ser recarregada)
+    chrome.runtime.sendMessage({tipo:'garantir-painel',tabId:aba.id}).then(r=>{
+      if(!(r&&r.ok)) $('#site').textContent=origem+' — não consegui abrir o painel nesta página. Recarregue a página do Sankhya (F5).';
+    });
     $('#painel').onclick=()=>chrome.runtime.sendMessage({tipo:'alternar-painel',tabId:aba.id}).then(()=>window.close());
     $('#desligar').onclick=()=>chrome.runtime.sendMessage({tipo:'desativar',origem,tabId:aba.id}).then(()=>window.close());
   }else{

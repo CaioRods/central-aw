@@ -5,6 +5,20 @@
 if(window.__centralAW) return;
 window.__centralAW=true;
 
+/* Em qual quadro fica o painel: na página de cima; se ela for montada em quadros (frameset),
+   o painel vai para o maior quadro dela, porque um frameset não mostra nada além dos quadros. */
+function ehQuadroDoPainel(){
+  if(window===window.top) return !(document.body&&document.body.tagName==='FRAMESET');
+  try{
+    const topo=window.top.document;
+    if(!(topo.body&&topo.body.tagName==='FRAMESET')||window.parent!==window.top) return false;
+    const area=q=>{const r=q.getBoundingClientRect();return r.width*r.height};
+    const maior=Array.prototype.slice.call(topo.querySelectorAll('frame')).sort((a,b)=>area(b)-area(a))[0];
+    return !!maior&&maior.contentWindow===window;
+  }catch(e){return false}
+}
+const quadroDoPainel=ehQuadroDoPainel();
+
 /* ---------- campo selecionado e preenchimento (todos os quadros) ---------- */
 let ultimoCampo=null;
 function ehEditavel(el){
@@ -119,12 +133,13 @@ chrome.runtime.onMessage.addListener((msg,remetente,responder)=>{
     if(!ultimoCampo||!ultimoCampo.isConnected){responder({ok:false});return}
     iniciarFila(msg.valores,ultimoCampo); responder({ok:true}); return;
   }
-  if(window!==window.top) return;
+  if(!quadroDoPainel) return;
+  if(msg.tipo==='ping'){responder({painel:true});return}
   if(msg.tipo==='alternar-painel'){alternarPainel();responder({ok:true})}
   if(msg.tipo==='remover-painel'){removerPainel();responder({ok:true})}
 });
 
-if(window!==window.top) return;
+if(!quadroDoPainel) return;
 
 /* ---------- itens do pedido, lidos no Sankhya (só na página de cima) ----------
    Usa o mesmo serviço que a tela do Sankhya usa, com a sessão de quem está logado:

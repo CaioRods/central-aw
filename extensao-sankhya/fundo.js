@@ -21,10 +21,31 @@ async function registrarScripts(sites){
   if(!sites.length) return;
   await chrome.scripting.registerContentScripts([{id:ID_SCRIPT,matches:sites.map(s=>s+'/*'),js:['conteudo.js'],allFrames:true,runAt:'document_idle'}]);
 }
+// registra de novo os sites ligados (o navegador apaga o registro quando a extensão é recarregada ou atualizada)
+async function sincronizarScripts(){
+  const sites=[];
+  for(const s of await sitesAtivos()) if(await chrome.permissions.contains({origins:[s+'/*']})) sites.push(s);
+  try{await registrarScripts(sites)}catch(e){console.warn('Central AW: não registrou os sites',e)}
+}
+chrome.runtime.onInstalled.addListener(sincronizarScripts);
+chrome.runtime.onStartup.addListener(sincronizarScripts);
+
+// põe o painel na aba agora (sem precisar recarregar a página do Sankhya)
+async function injetar(tabId){
+  await chrome.scripting.executeScript({target:{tabId,allFrames:true},files:['conteudo.js']}).catch(e=>console.warn('Central AW: não injetou',e));
+}
+async function garantirPainel(tabId){
+  const r=await chrome.tabs.sendMessage(tabId,{tipo:'ping'}).catch(()=>null);
+  if(r&&r.painel) return {ok:true,jaEstava:true};
+  await injetar(tabId);
+  const r2=await chrome.tabs.sendMessage(tabId,{tipo:'ping'}).catch(()=>null);
+  return {ok:!!(r2&&r2.painel)};
+}
 async function ativar(origem,tabId){
   const sites=await sitesAtivos(); if(sites.indexOf(origem)<0) sites.push(origem);
-  await chrome.storage.local.set({sites}); await registrarScripts(sites);
-  if(tabId) await chrome.scripting.executeScript({target:{tabId,allFrames:true},files:['conteudo.js']}).catch(()=>{});
+  await chrome.storage.local.set({sites});
+  if(tabId) await injetar(tabId);
+  await sincronizarScripts();
 }
 async function desativar(origem,tabId){
   const sites=(await sitesAtivos()).filter(s=>s!==origem);
@@ -56,7 +77,8 @@ chrome.runtime.onMessage.addListener((msg,remetente,responder)=>{
       case 'ativar': await ativar(msg.origem,msg.tabId); return {ok:true};
       case 'desativar': await desativar(msg.origem,msg.tabId); return {ok:true};
       case 'sites': return {sites:await sitesAtivos()};
-      case 'alternar-painel': return chrome.tabs.sendMessage(msg.tabId,{tipo:'alternar-painel'}).catch(()=>({ok:false}));
+      case 'garantir-painel': await sincronizarScripts(); return garantirPainel(msg.tabId);
+      case 'alternar-painel': await garantirPainel(msg.tabId); return chrome.tabs.sendMessage(msg.tabId,{tipo:'alternar-painel'}).catch(()=>({ok:false}));
     }
   })().then(responder);
   return true;

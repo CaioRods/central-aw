@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Central AW no Sankhya",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Mostra a nota da Central AW dentro do Sankhya e preenche os campos com um clique.",
   "minimum_chrome_version": "102",
   "permissions": [
