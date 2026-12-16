@@ -2,8 +2,27 @@
    Em todos os quadros: lembra o último campo selecionado e preenche quando o painel pede.
    Só na página de cima: desenha o painel flutuante com a nota da Central AW. */
 (()=>{
-if(window.__centralAW) return;
-window.__centralAW=true;
+/* Quando a extensão é recarregada, o script antigo continua na página, mas sem conexão com ela.
+   O script novo assume: encerra o antigo e tira o painel dele da tela. */
+const extensaoViva=()=>{try{return !!(chrome.runtime&&chrome.runtime.id)}catch(e){return false}};
+const anterior=window.__centralAW;
+if(anterior&&typeof anterior.viva==='function'&&anterior.viva()) return; // já está rodando e conectado
+if(anterior&&typeof anterior.encerrar==='function') try{anterior.encerrar()}catch(e){}
+document.querySelectorAll('central-aw-painel,central-aw-fila').forEach(e=>e.remove());
+let encerrado=false;
+const limpezas=[];
+function encerrarEste(){
+  if(encerrado) return; encerrado=true;
+  limpezas.forEach(f=>{try{f()}catch(e){}});
+}
+window.__centralAW={viva:extensaoViva,encerrar:encerrarEste};
+// fala com a extensão sem quebrar quando ela foi recarregada (aí este script se encerra)
+function enviar(msg){
+  if(encerrado) return Promise.resolve(null);
+  if(!extensaoViva()){encerrarEste();return Promise.resolve(null)}
+  try{return chrome.runtime.sendMessage(msg).catch(()=>{if(!extensaoViva())encerrarEste();return null})}
+  catch(e){encerrarEste();return Promise.resolve(null)}
+}
 
 /* Em qual quadro fica o painel: na página de cima; se ela for montada em quadros (frameset),
    o painel vai para o maior quadro dela, porque um frameset não mostra nada além dos quadros. */
@@ -28,10 +47,11 @@ function ehEditavel(el){
   return el.isContentEditable;
 }
 document.addEventListener('focusin',e=>{
+  if(encerrado) return;
   const el=e.composedPath?e.composedPath()[0]:e.target;
   if(!ehEditavel(el)) return;
   ultimoCampo=el;
-  chrome.runtime.sendMessage({tipo:'foco'}).catch(()=>{});
+  enviar({tipo:'foco'}).catch(()=>{});
   // colagem em sequência: o campo do próximo item recebeu o foco → entra o próximo valor
   if(fila&&!preenchendo&&assinaturaCampo(el)===fila.assinatura) setTimeout(()=>colocarProximo(el),30);
 },true);
@@ -103,6 +123,7 @@ function descerSozinho(el){
 }
 
 document.addEventListener('paste',e=>{
+  if(encerrado) return;
   const el=e.composedPath?e.composedPath()[0]:e.target;
   if(!ehEditavel(el)||!e.clipboardData) return;
   const linhas=e.clipboardData.getData('text/plain').replace(/\r/g,'').replace(/\n+$/,'').split('\n').map(l=>l.split('\t')[0].trim());
@@ -119,6 +140,7 @@ function mostrarFila(texto,ok){
     avisoFila=document.createElement('central-aw-fila');
     avisoFila.style.cssText='position:fixed;z-index:2147483646;left:50%;bottom:18px;transform:translateX(-50%);pointer-events:none';
     avisoFila.attachShadow({mode:'open'});
+    const este=avisoFila; limpezas.push(()=>este.remove());
     (document.body||document.documentElement).appendChild(avisoFila);
   }
   const msg=texto!==undefined?texto:(fila?'Colando: '+fila.pos+' de '+fila.valores.length+' · próximo '+(fila.valores[fila.pos]||'(vazio, pula)')+' — clique no campo do próximo item · Esc cancela':'');
@@ -179,7 +201,7 @@ async function buscarPedidosPendentes(){
     situacaoPedido='Buscando o pedido '+p.nuPedido+' no Sankhya…'; desenhar();
     try{
       const itens=await lerItensPedidoSankhya(p.nuPedido);
-      const r=await chrome.runtime.sendMessage({tipo:'enviar-pedido',pedido:{notaId:p.notaId,nuPedido:p.nuPedido,itens}});
+      const r=await enviar({tipo:'enviar-pedido',pedido:{notaId:p.notaId,nuPedido:p.nuPedido,itens}});
       situacaoPedido=r&&r.ok?(itens.length?'Pedido '+p.nuPedido+': '+itens.length+' itens enviados para a Central AW':'Pedido '+p.nuPedido+' não encontrado no Sankhya'):'Não consegui entregar o pedido para a Central AW';
     }catch(e){situacaoPedido='Pedido '+p.nuPedido+': '+e.message}
     desenhar();
@@ -237,7 +259,8 @@ td.n{color:#6e6e73;width:20px;text-align:right;padding-right:6px}
 `;
 
 function criarPainel(){
-  if(hospedeiro) return;
+  if(hospedeiro||encerrado) return;
+  limpezas.push(removerPainel);
   hospedeiro=document.createElement('central-aw-painel');
   hospedeiro.style.cssText='position:fixed;z-index:2147483647;top:0;left:0;width:0;height:0';
   raiz=hospedeiro.attachShadow({mode:'open'});
@@ -249,7 +272,7 @@ function removerPainel(){clearInterval(temporizador);if(hospedeiro)hospedeiro.re
 function alternarPainel(){if(!hospedeiro){criarPainel();return}recolhido=!recolhido;chrome.storage.local.set({recolhido});desenhar()}
 
 function buscar(){
-  chrome.runtime.sendMessage({tipo:'notas'}).then(r=>{
+  enviar({tipo:'notas'}).then(r=>{
     const antes=JSON.stringify(pacote)+conectado;
     conectado=!!(r&&r.ok); if(conectado) pacote=r.pacote;
     // acompanha a nota aberta na Central AW, até o usuário escolher outra aqui
@@ -310,14 +333,14 @@ document.addEventListener('click',e=>{
   if(botao.dataset.sequencia){
     const nota=pacote&&pacote.notas.find(n=>n.id===notaEscolhida); if(!nota) return;
     const valores=nota.itens.map(i=>botao.dataset.sequencia==='codigo'?i.codigo:i.qtd);
-    chrome.runtime.sendMessage({tipo:'iniciar-fila',valores}).then(r=>{
+    enviar({tipo:'iniciar-fila',valores}).then(r=>{
       if(!(r&&r.ok)) avisar('Clique antes no campo do 1º item no Sankhya');
     });
     return;
   }
   if(botao.dataset.acao==='recolher'||botao.dataset.acao==='abrir'){alternarPainel();return}
   const v=botao.dataset.valor, rotulo=botao.dataset.rotulo;
-  chrome.runtime.sendMessage({tipo:'preencher',valor:v}).then(r=>{
+  enviar({tipo:'preencher',valor:v}).then(r=>{
     if(r&&r.ok) avisar(rotulo+' preenchido');
     else navigator.clipboard.writeText(v).then(()=>avisar(rotulo+' copiado'),()=>avisar('Selecione um campo do Sankhya'));
   });
