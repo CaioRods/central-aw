@@ -32,6 +32,8 @@ O instalador fica em `app-desktop/instalador`. O programa procura versão nova a
 
 A extensão mostra um painel dentro das telas do Sankhya com a nota aberta na Central AW. Clique num campo do Sankhya e depois no valor do painel: o campo é preenchido. Sem campo selecionado, o valor é copiado.
 
+**Colar vários códigos de uma vez:** no Portal de Importação, cole a coluna de códigos no campo do 1º item; a extensão distribui um código por item. Se a grade não descer sozinha, cada clique no campo do próximo item já entra com o código certo (Esc cancela). O botão **Colar códigos** do painel faz o mesmo com os códigos da nota.
+
 A extensão também busca os itens do pedido no Sankhya (pelo nº único da nota), usando o login de quem está usando, e a Central AW confere com a nota sozinha.
 
 1. Abra `chrome://extensions` (ou `edge://extensions`) e ligue o **Modo do desenvolvedor**

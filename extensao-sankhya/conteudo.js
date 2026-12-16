@@ -18,12 +18,18 @@ document.addEventListener('focusin',e=>{
   if(!ehEditavel(el)) return;
   ultimoCampo=el;
   chrome.runtime.sendMessage({tipo:'foco'}).catch(()=>{});
+  // colagem em sequência: o campo do próximo item recebeu o foco → entra o próximo valor
+  if(fila&&!preenchendo&&assinaturaCampo(el)===fila.assinatura) setTimeout(()=>colocarProximo(el),30);
 },true);
 
 function preencher(valor){
   const el=ultimoCampo;
   if(!el||!el.isConnected) return false;
-  el.focus();
+  return preencherCampo(el,valor);
+}
+let preenchendo=false;
+function preencherCampo(el,valor){
+  preenchendo=true; el.focus(); preenchendo=false;
   if(el.isContentEditable){
     el.textContent=valor;
   }else{
@@ -40,8 +46,79 @@ function preencher(valor){
   return true;
 }
 
+/* ---------- colar vários valores em sequência (todos os quadros) ----------
+   A grade do Sankhya só aceita um valor por campo. Ao colar várias linhas num campo,
+   a 1ª linha entra nele e as próximas vão para os itens de baixo, um por item.
+   Se a grade não descer sozinha, cada clique no campo do próximo item já entra com o valor. */
+let fila=null; // {valores, pos, assinatura, ultimoValor, prazo}
+function campoAtivo(){
+  let a=document.activeElement;
+  while(a&&a.shadowRoot&&a.shadowRoot.activeElement) a=a.shadowRoot.activeElement;
+  return ehEditavel(a)?a:null;
+}
+// "impressão digital" do campo, para reconhecer o mesmo campo (coluna) no item de baixo
+function assinaturaCampo(el){
+  const celula=el.closest('td,[role=gridcell],[aria-colindex]');
+  const coluna=celula?(celula.getAttribute('aria-colindex')||(celula.cellIndex!=null?celula.cellIndex:'')):'';
+  const classes=String(el.className||'').split(/\s+/).filter(k=>!/focus|ativ|activ|select|invalid|dirty|touched|pristine|valid/i.test(k)).sort().join('.');
+  return [el.tagName,el.type||'',el.name||'',el.getAttribute('data-field')||'',coluna,classes].join('|');
+}
+function iniciarFila(valores,el){
+  fila={valores,pos:0,assinatura:assinaturaCampo(el),prazo:Date.now()+5*60000};
+  colocarProximo(el);
+}
+function colocarProximo(el){
+  if(!fila) return;
+  if(Date.now()>fila.prazo){fila=null;mostrarFila('');return}
+  const v=fila.valores[fila.pos];
+  if(v) preencherCampo(el,v);   // linha vazia: deixa o item como está
+  fila.valorDepois=el.value; fila.pos++;   // como o campo ficou depois de mexer nele
+  if(fila.pos>=fila.valores.length){const total=fila.valores.length;fila=null;mostrarFila('Pronto: '+total+' itens preenchidos ✓',true);return}
+  mostrarFila();
+  descerSozinho(el);
+}
+// confirma o campo com Enter, como no teclado; se a grade abrir o campo do item de baixo, continua sozinho
+function descerSozinho(el){
+  const filaAtual=fila, posAtual=fila.pos;
+  ['keydown','keypress','keyup'].forEach(t=>el.dispatchEvent(new KeyboardEvent(t,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true})));
+  setTimeout(()=>{
+    if(fila!==filaAtual||fila.pos!==posAtual) return; // o usuário já clicou no próximo
+    const a=campoAtivo();
+    if(a&&assinaturaCampo(a)===fila.assinatura&&(a!==el||a.value!==fila.valorDepois)) colocarProximo(a);
+  },300);
+}
+
+document.addEventListener('paste',e=>{
+  const el=e.composedPath?e.composedPath()[0]:e.target;
+  if(!ehEditavel(el)||!e.clipboardData) return;
+  const linhas=e.clipboardData.getData('text/plain').replace(/\r/g,'').replace(/\n+$/,'').split('\n').map(l=>l.split('\t')[0].trim());
+  if(linhas.length<2) return; // um valor só: colagem normal
+  e.preventDefault(); e.stopImmediatePropagation();
+  iniciarFila(linhas,el);
+},true);
+document.addEventListener('keydown',e=>{if(fila&&e.key==='Escape'){fila=null;mostrarFila('Colagem cancelada')}},true);
+
+// aviso pequeno dentro do próprio quadro onde está a grade
+let avisoFila=null;
+function mostrarFila(texto,ok){
+  if(!avisoFila){
+    avisoFila=document.createElement('central-aw-fila');
+    avisoFila.style.cssText='position:fixed;z-index:2147483646;left:50%;bottom:18px;transform:translateX(-50%);pointer-events:none';
+    avisoFila.attachShadow({mode:'open'});
+    (document.body||document.documentElement).appendChild(avisoFila);
+  }
+  const msg=texto!==undefined?texto:(fila?'Colando: '+fila.pos+' de '+fila.valores.length+' · próximo '+(fila.valores[fila.pos]||'(vazio, pula)')+' — clique no campo do próximo item · Esc cancela':'');
+  avisoFila.shadowRoot.innerHTML=msg?`<div style="font:500 12.5px -apple-system,'Segoe UI',sans-serif;color:#fff;background:${ok?'rgba(31,165,114,.95)':'rgba(29,29,31,.92)'};padding:8px 14px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);white-space:nowrap">${msg.replace(/</g,'&lt;')}</div>`:'';
+  clearTimeout(mostrarFila.t);
+  if(texto) mostrarFila.t=setTimeout(()=>{if(!fila)avisoFila.shadowRoot.innerHTML=''},2500);
+}
+
 chrome.runtime.onMessage.addListener((msg,remetente,responder)=>{
   if(msg.tipo==='preencher'){responder({ok:preencher(msg.valor)});return}
+  if(msg.tipo==='iniciar-fila'){
+    if(!ultimoCampo||!ultimoCampo.isConnected){responder({ok:false});return}
+    iniciarFila(msg.valores,ultimoCampo); responder({ok:true}); return;
+  }
   if(window!==window.top) return;
   if(msg.tipo==='alternar-painel'){alternarPainel();responder({ok:true})}
   if(msg.tipo==='remover-painel'){removerPainel();responder({ok:true})}
@@ -126,6 +203,9 @@ select{width:100%;height:30px;border-radius:8px;border:.5px solid rgba(0,0,0,.16
 .valor b{font-weight:600;font-size:13.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .valor.mono b{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;font-weight:500}
 .vazio b{color:#c0392b;font-weight:500}
+.sequencia{display:flex;gap:6px;margin-bottom:8px}
+.botao-seq{flex:1;height:28px;border-radius:8px;border:.5px solid rgba(79,110,247,.35);background:#eef2ff;color:#3150d8;font-size:12px;font-weight:500;cursor:pointer}
+.botao-seq:hover{background:#e2e8ff}
 .secao{font-size:11px;font-weight:600;color:#6e6e73;text-transform:uppercase;letter-spacing:.04em;margin:14px 0 6px}
 table{width:100%;border-collapse:collapse;font-size:12px}
 td{padding:2px}
@@ -189,6 +269,7 @@ function desenhar(){
       ${valor('TOP',nota.top)}${valor('Nº único do pedido',nota.nuPedido)}
     </div>
     <div class="secao">Produtos, na ordem da nota</div>
+    <div class="sequencia"><button class="botao-seq" data-sequencia="codigo">Colar códigos</button><button class="botao-seq" data-sequencia="qtd">Colar quantidades</button></div>
     <table>${nota.itens.map(i=>`<tr><td class="n">${i.n}</td><td>${celula('Código',i.codigo)}</td><td>${celula('Quantidade',i.qtd,1)}</td><td>${celula('Valor',i.valor,1)}</td><td>${celula('CFOP',i.cfop)}</td></tr>
       <tr><td></td><td colspan="4"><div class="desc">${esc(i.descricao)}</div></td></tr>`).join('')}</table>`;
   raiz.innerHTML=`<style>${ESTILO}</style><div class="painel">
@@ -209,8 +290,16 @@ document.addEventListener('mousedown',e=>{if(hospedeiro&&e.target===hospedeiro&&
 
 document.addEventListener('click',e=>{
   if(!hospedeiro||e.target!==hospedeiro) return;
-  const alvo=e.composedPath()[0], botao=alvo.closest&&alvo.closest('[data-valor],[data-acao]');
+  const alvo=e.composedPath()[0], botao=alvo.closest&&alvo.closest('[data-valor],[data-acao],[data-sequencia]');
   if(!botao) return;
+  if(botao.dataset.sequencia){
+    const nota=pacote&&pacote.notas.find(n=>n.id===notaEscolhida); if(!nota) return;
+    const valores=nota.itens.map(i=>botao.dataset.sequencia==='codigo'?i.codigo:i.qtd);
+    chrome.runtime.sendMessage({tipo:'iniciar-fila',valores}).then(r=>{
+      if(!(r&&r.ok)) avisar('Clique antes no campo do 1º item no Sankhya');
+    });
+    return;
+  }
   if(botao.dataset.acao==='recolher'||botao.dataset.acao==='abrir'){alternarPainel();return}
   const v=botao.dataset.valor, rotulo=botao.dataset.rotulo;
   chrome.runtime.sendMessage({tipo:'preencher',valor:v}).then(r=>{

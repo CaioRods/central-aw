@@ -48,6 +48,11 @@ chrome.runtime.onMessage.addListener((msg,remetente,responder)=>{
         if(frameId===undefined) return {ok:false};
         try{return await chrome.tabs.sendMessage(tabId,{tipo:'preencher',valor:msg.valor},{frameId})}catch(e){return {ok:false}}
       }
+      case 'iniciar-fila': { // começa a colagem em sequência no quadro do último campo selecionado
+        const k='foco'+tabId, frameId=(await chrome.storage.session.get(k))[k];
+        if(frameId===undefined) return {ok:false};
+        try{return await chrome.tabs.sendMessage(tabId,{tipo:'iniciar-fila',valores:msg.valores},{frameId})}catch(e){return {ok:false}}
+      }
       case 'ativar': await ativar(msg.origem,msg.tabId); return {ok:true};
       case 'desativar': await desativar(msg.origem,msg.tabId); return {ok:true};
       case 'sites': return {sites:await sitesAtivos()};
