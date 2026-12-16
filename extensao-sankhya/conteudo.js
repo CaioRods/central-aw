@@ -49,6 +49,51 @@ chrome.runtime.onMessage.addListener((msg,remetente,responder)=>{
 
 if(window!==window.top) return;
 
+/* ---------- itens do pedido, lidos no Sankhya (só na página de cima) ----------
+   Usa o mesmo serviço que a tela do Sankhya usa, com a sessão de quem está logado:
+   só vê o que o usuário já pode ver, e nenhuma senha passa pela extensão. */
+const tentativasPedido={};   // nº único → quando tentou pela última vez
+let situacaoPedido='';       // texto mostrado no painel
+const numeroSankhya=v=>{if(v==null||v==='')return null;const s=String(v).trim();return Number(s.indexOf(',')>=0?s.replace(/\./g,'').replace(',','.'):s)};
+
+async function lerItensPedidoSankhya(nuPedido){
+  const servico='CRUDServiceProvider.loadRecords';
+  const corpo={serviceName:servico,requestBody:{dataSet:{rootEntity:'ItemNota',includePresentationFields:'S',offsetPage:'0',
+    criteria:{expression:{$:'this.NUNOTA = ?'},parameter:[{$:String(nuPedido),type:'I'}]},
+    entity:{fieldset:{list:'SEQUENCIA,CODPROD,CODVOL,QTDNEG,QTDENTREGUE,VLRUNIT,VLRTOT,VLRDESC'}}}}};
+  const r=await fetch(location.origin+'/mge/service.sbr?serviceName='+servico+'&outputType=json',
+    {method:'POST',credentials:'include',headers:{'Content-Type':'application/json; charset=UTF-8'},body:JSON.stringify(corpo)});
+  if(!r.ok) throw new Error('Sankhya respondeu '+r.status);
+  const d=await r.json();
+  if(String(d.status)!=='1') throw new Error(d.statusMessage||'Sankhya recusou a consulta');
+  const ents=d.responseBody&&d.responseBody.entities;
+  if(!ents||!ents.entity) return [];
+  // o Sankhya devolve as colunas como f0, f1…; os nomes vêm em metadata
+  const nomes=[].concat(ents.metadata.fields.field).map(x=>x.name);
+  const linhas=[].concat(ents.entity).map(e=>{const o={};nomes.forEach((n,k)=>{const v=e['f'+k];o[n]=v&&v.$!=null?v.$:(v==null?null:v)});return o});
+  const campo=(o,trecho)=>{const k=Object.keys(o).find(n=>n.toUpperCase().indexOf(trecho)>=0);return k?o[k]:null};
+  return linhas.sort((a,b)=>numeroSankhya(a.SEQUENCIA)-numeroSankhya(b.SEQUENCIA)).map(o=>{
+    const q=numeroSankhya(o.QTDNEG), entregue=numeroSankhya(o.QTDENTREGUE)||0;
+    return {cod:String(o.CODPROD),descricao:campo(o,'DESCRPROD')||'',un:o.CODVOL||'',q,pendente:q-entregue,
+      vUn:numeroSankhya(o.VLRUNIT),vTotal:numeroSankhya(o.VLRTOT),desconto:numeroSankhya(o.VLRDESC)||0};
+  });
+}
+
+async function buscarPedidosPendentes(){
+  const lista=(pacote&&pacote.pedidosParaBuscar)||[];
+  for(const p of lista){
+    if(tentativasPedido[p.nuPedido]&&Date.now()-tentativasPedido[p.nuPedido]<60000) continue;
+    tentativasPedido[p.nuPedido]=Date.now();
+    situacaoPedido='Buscando o pedido '+p.nuPedido+' no Sankhya…'; desenhar();
+    try{
+      const itens=await lerItensPedidoSankhya(p.nuPedido);
+      const r=await chrome.runtime.sendMessage({tipo:'enviar-pedido',pedido:{notaId:p.notaId,nuPedido:p.nuPedido,itens}});
+      situacaoPedido=r&&r.ok?(itens.length?'Pedido '+p.nuPedido+': '+itens.length+' itens enviados para a Central AW':'Pedido '+p.nuPedido+' não encontrado no Sankhya'):'Não consegui entregar o pedido para a Central AW';
+    }catch(e){situacaoPedido='Pedido '+p.nuPedido+': '+e.message}
+    desenhar();
+  }
+}
+
 /* ---------- painel (só na página de cima) ---------- */
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let hospedeiro=null, raiz=null, pacote=null, conectado=false, notaEscolhida=null, recolhido=false, temporizador=null;
@@ -70,6 +115,7 @@ const ESTILO=`
 .corpo{overflow:auto;padding:10px 12px 12px}
 select{width:100%;height:30px;border-radius:8px;border:.5px solid rgba(0,0,0,.16);background:#fff;padding:0 8px;font-size:13px;margin-bottom:10px;color:#1d1d1f}
 .dica{font-size:11.5px;color:#6e6e73;margin:0 0 10px}
+.situacao{font-size:11.5px;margin:-4px 0 10px;padding:6px 9px;border-radius:8px;background:#eef2ff;color:#3150d8}
 .grade{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .valor{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:7px 9px;border-radius:9px;background:#fff;border:.5px solid rgba(0,0,0,.1);
   cursor:pointer;text-align:left;min-width:0;transition:transform .15s,background .12s}
@@ -114,6 +160,7 @@ function buscar(){
     // acompanha a nota aberta na Central AW, até o usuário escolher outra aqui
     if(pacote&&(!notaEscolhida||!pacote.notas.some(n=>n.id===notaEscolhida))) notaEscolhida=pacote.emFoco||(pacote.notas[0]&&pacote.notas[0].id)||null;
     if(antes!==JSON.stringify(pacote)+conectado) desenhar();
+    if(conectado) buscarPedidosPendentes();
   }).catch(()=>{});
 }
 
@@ -133,6 +180,7 @@ function desenhar(){
   else corpo=`
     <select data-escolher>${pacote.notas.map(n=>`<option value="${esc(n.id)}"${n.id===nota.id?' selected':''}>NF ${esc(n.nNF)} · ${esc(n.fornecedor)}</option>`).join('')}</select>
     <p class="dica">Clique num campo do Sankhya e depois no valor. Sem campo selecionado, o valor é copiado.</p>
+    ${situacaoPedido?`<p class="situacao">${esc(situacaoPedido)}</p>`:''}
     <div class="grade">
       ${valor('Nº da nota',nota.nNF)}${valor('Série',nota.serie)}
       ${valor('Chave de acesso',nota.chave,'largo mono')}

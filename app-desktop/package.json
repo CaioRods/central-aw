@@ -1,7 +1,7 @@
 {
   "name": "central-aw",
   "productName": "Central AW",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Central AW — notas fiscais e automações",
   "author": "Central AW",
   "main": "main.js",

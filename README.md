@@ -32,6 +32,8 @@ O instalador fica em `app-desktop/instalador`. O programa procura versão nova a
 
 A extensão mostra um painel dentro das telas do Sankhya com a nota aberta na Central AW. Clique num campo do Sankhya e depois no valor do painel: o campo é preenchido. Sem campo selecionado, o valor é copiado.
 
+A extensão também busca os itens do pedido no Sankhya (pelo nº único da nota), usando o login de quem está usando, e a Central AW confere com a nota sozinha.
+
 1. Abra `chrome://extensions` (ou `edge://extensions`) e ligue o **Modo do desenvolvedor**
 2. Clique em **Carregar sem compactação** e escolha a pasta `extensao-sankhya`
 3. Abra o Sankhya, clique no ícone da Central AW e em **Ligar neste site**

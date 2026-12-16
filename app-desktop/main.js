@@ -66,7 +66,8 @@ app.whenReady().then(async()=>{
   Menu.setApplicationMenu(null);
   // ao abrir: se a versão nova já estiver disponível (até 2 s), abre direto nela
   await Promise.race([atualizacao.verificar(),new Promise(r=>setTimeout(r,2000))]);
-  ponte.iniciar();
+  // pedido lido no Sankhya pela extensão: entrega para a tela aplicar na nota
+  ponte.iniciar(pedido=>{if(janela&&!janela.isDestroyed())janela.webContents.send('ponte:pedido',pedido)});
   criarJanela();
   setInterval(procurarVersaoNova,MINUTOS_ENTRE_VERIFICACOES*60*1000);
 });

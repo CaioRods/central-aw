@@ -3127,9 +3127,25 @@ function publicarParaExtensao(){
   clearTimeout(publicarParaExtensao.t);
   publicarParaExtensao.t=setTimeout(()=>{
     const notas=Object.values(dados.notas).filter(n=>n.status!=='lancada').sort((a,b)=>(b.criadaEm||0)-(a.criadaEm||0));
-    window.centralDesktop.publicar({versao:1, atualizadoEm:Date.now(), emFoco:notaEmFoco(), notas:notas.map(notaParaExtensao)});
+    // notas com nº único informado e pedido ainda não carregado: a extensão busca no Sankhya
+    const pedidosParaBuscar=notas.filter(n=>n.nuPedido&&!n.semPedido&&!n.pedido).map(n=>({notaId:n.id,nuPedido:String(n.nuPedido)}));
+    window.centralDesktop.publicar({versao:2, atualizadoEm:Date.now(), emFoco:notaEmFoco(), notas:notas.map(notaParaExtensao), pedidosParaBuscar});
   },150);
 }
+
+// itens do pedido lidos no Sankhya pela extensão: mesma conferência de quando o pedido é colado
+function aplicarPedidoDoSankhya(d){
+  const nota=dados.notas[d.notaId];
+  if(!nota||nota.pedido||String(nota.nuPedido)!==String(d.nuPedido)) return;
+  if(!d.itens.length){mostrarAviso('Pedido '+d.nuPedido+' não encontrado no Sankhya');return}
+  const itens=d.itens.map(i=>({cod:String(i.cod),descricao:i.descricao||'',un:i.un||'',q:Number(i.q),pendente:i.pendente==null?null:Number(i.pendente),
+    vUn:Number(i.vUn),vTotal:i.vTotal==null?null:Number(i.vTotal),desconto:Number(i.desconto)||0}));
+  nota.pedido=itens; nota.semPedido=false; nota.pedidoDoSankhya=Date.now();
+  const casados=casarItens(nota,itens);
+  atualizarStatus(nota); salvar(); renderizar();
+  mostrarAviso('Pedido '+d.nuPedido+' buscado no Sankhya: '+casados+' de '+nota.itens.length+' itens',casados===nota.itens.length);
+}
+if(window.centralDesktop&&window.centralDesktop.aoReceberPedido) window.centralDesktop.aoReceberPedido(aplicarPedidoDoSankhya);
 
 renderizar();
 mostrarAbertura();

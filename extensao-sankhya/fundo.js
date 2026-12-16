@@ -38,6 +38,9 @@ chrome.runtime.onMessage.addListener((msg,remetente,responder)=>{
   (async()=>{
     switch(msg.tipo){
       case 'notas': return buscarNotas();
+      case 'enviar-pedido': // itens lidos no Sankhya vão para o programa da Central AW
+        try{const r=await fetch(PONTE+'/pedido',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(msg.pedido)});return {ok:r.ok}}
+        catch(e){return {ok:false}}
       case 'foco': // guarda em qual quadro (frame) está o último campo selecionado
         await chrome.storage.session.set({['foco'+tabId]:remetente.frameId}); return {ok:true};
       case 'preencher': {
